@@ -1,36 +1,22 @@
 import { performance } from 'node:perf_hooks';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type Phaser from 'phaser';
 import { MinimapRenderer } from './MinimapRenderer';
 
 const WARMUP_FRAMES = 5;
 const MEASURED_FRAMES = 30;
 
-interface GraphicsSpy {
-  clear: ReturnType<typeof import('vitest').vi.fn>;
-  fillStyle: ReturnType<typeof import('vitest').vi.fn>;
-  fillRect: ReturnType<typeof import('vitest').vi.fn>;
-  fillCircle: ReturnType<typeof import('vitest').vi.fn>;
-  lineStyle: ReturnType<typeof import('vitest').vi.fn>;
-  strokeCircle: ReturnType<typeof import('vitest').vi.fn>;
-  strokeRect: ReturnType<typeof import('vitest').vi.fn>;
-}
-
-function createGraphics(): { graphics: Phaser.GameObjects.Graphics; spy: GraphicsSpy } {
-  const spy: GraphicsSpy = {
-    clear: viFn(),
-    fillStyle: viFn(),
-    fillRect: viFn(),
-    fillCircle: viFn(),
-    lineStyle: viFn(),
-    strokeCircle: viFn(),
-    strokeRect: viFn(),
+function createGraphics() {
+  const spy = {
+    clear: vi.fn(),
+    fillStyle: vi.fn(),
+    fillRect: vi.fn(),
+    fillCircle: vi.fn(),
+    lineStyle: vi.fn(),
+    strokeCircle: vi.fn(),
+    strokeRect: vi.fn(),
   };
   return { graphics: spy as unknown as Phaser.GameObjects.Graphics, spy };
-}
-
-function viFn() {
-  return (..._args: unknown[]) => undefined;
 }
 
 function createMap(columns: number, rows: number): Phaser.Tilemaps.Tilemap {
@@ -94,13 +80,13 @@ function runScenario(columns: number, rows: number, entityCount: number) {
   const firstStart = performance.now();
   renderer.render(options as never);
   const firstRenderMs = performance.now() - firstStart;
-  const staticTerrainDraws = staticSpy.fillRect.length;
+  const staticTerrainDraws = staticSpy.fillRect.mock.calls.length;
 
   for (let frame = 0; frame < WARMUP_FRAMES; frame += 1) {
     renderer.render(options as never);
   }
 
-  spy.fillCircle = viFn();
+  spy.fillCircle.mockClear();
   const samples: number[] = [];
   for (let frame = 0; frame < MEASURED_FRAMES; frame += 1) {
     const start = performance.now();
@@ -112,6 +98,7 @@ function runScenario(columns: number, rows: number, entityCount: number) {
   const averageMs = samples.reduce((sum, value) => sum + value, 0) / samples.length;
   const p95Ms = samples[Math.min(samples.length - 1, Math.ceil(samples.length * 0.95) - 1)]!;
   const expectedDynamicMarkers = entityCount * 2 + entities.officers.length + 1;
+  const dynamicMarkersPerFrame = spy.fillCircle.mock.calls.length / MEASURED_FRAMES;
 
   return {
     map: `${columns}x${rows}`,
@@ -122,6 +109,7 @@ function runScenario(columns: number, rows: number, entityCount: number) {
     averageOverlayMs: averageMs,
     p95OverlayMs: p95Ms,
     staticTerrainDraws,
+    dynamicMarkersPerFrame,
     expectedDynamicMarkers,
   };
 }
@@ -149,7 +137,8 @@ describe('Minimap overlay scaling baseline (informational)', () => {
       result.averageOverlayMs > 0 &&
       Number.isFinite(result.p95OverlayMs) &&
       result.p95OverlayMs > 0 &&
-      result.staticTerrainDraws === Number(result.map.split('x')[0]) * Number(result.map.split('x')[1]) * 3,
+      result.staticTerrainDraws === Number(result.map.split('x')[0]) * Number(result.map.split('x')[1]) * 3 &&
+      result.dynamicMarkersPerFrame === result.expectedDynamicMarkers,
     )).toBe(true);
   });
 });
