@@ -1,6 +1,16 @@
 import { performance } from 'node:perf_hooks';
 import { describe, expect, it, vi } from 'vitest';
 import type Phaser from 'phaser';
+
+vi.mock('phaser', () => ({
+  default: {
+    Math: {
+      Clamp: (value: number, min: number, max: number) =>
+        Math.min(Math.max(value, min), max),
+    },
+  },
+}));
+
 import { MinimapRenderer } from './MinimapRenderer';
 
 const WARMUP_FRAMES = 5;
